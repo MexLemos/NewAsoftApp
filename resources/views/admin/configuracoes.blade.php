@@ -53,6 +53,49 @@
                 </div>
             </div>
 
+            <!-- Gateway de SMS (Confirmação de Pagamentos) -->
+            <div class="card border-0 shadow-sm rounded-4 mt-4">
+                <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4">
+                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-comment-sms text-primary me-2"></i>Gateway de SMS (Confirmação de Pagamentos)</h5>
+                    <p class="text-muted small mb-0">Configure o envio automático de SMS para o cliente após confirmação de pagamento.</p>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label text-muted small fw-bold">Provedor de SMS</label>
+                            @php $smsProv = $settingsData['sms_provider'] ?? 'log'; @endphp
+                            <select name="sms_provider" class="form-select">
+                                <option value="log" {{ $smsProv === 'log' ? 'selected' : '' }}>Modo Simulação / Log (Sem envio externo)</option>
+                                <option value="telcosms" {{ $smsProv === 'telcosms' ? 'selected' : '' }}>TelcoSMS (Angola)</option>
+                                <option value="twilio" {{ $smsProv === 'twilio' ? 'selected' : '' }}>Twilio</option>
+                                <option value="custom_http" {{ $smsProv === 'custom_http' ? 'selected' : '' }}>API HTTP Personalizada</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-muted small fw-bold">Remetente / Sender ID</label>
+                            <input type="text" name="sms_sender" class="form-control" value="{{ $settingsData['sms_sender'] ?? 'ASoftMedia' }}" placeholder="Ex: ASoftMedia ou +1...">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-muted small fw-bold">API Key / Account SID</label>
+                            <input type="text" name="sms_api_key" class="form-control" value="{{ $settingsData['sms_api_key'] ?? '' }}" placeholder="Chave da API ou Twilio SID">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-muted small fw-bold">API Secret / Auth Token (Twilio)</label>
+                            <input type="password" name="sms_api_secret" class="form-control" value="{{ $settingsData['sms_api_secret'] ?? '' }}" placeholder="Apenas se exigido pelo provedor">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label text-muted small fw-bold">Endpoint URL (Opcional / API Personalizada)</label>
+                            <input type="url" name="sms_api_url" class="form-control" value="{{ $settingsData['sms_api_url'] ?? '' }}" placeholder="Ex: https://www.telcosms.co.ao/send_message">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label text-muted small fw-bold">Modelo da Mensagem de Confirmação</label>
+                            <textarea name="sms_payment_template" class="form-control" rows="2">{{ $settingsData['sms_payment_template'] ?? '{empresa}: Ola {nome}, confirmamos o seu pagamento de {valor} Kz referente a {item} (Ref: {referencia}). Obrigado!' }}</textarea>
+                            <small class="text-muted">Variáveis disponíveis: <code>{empresa}</code>, <code>{nome}</code>, <code>{valor}</code>, <code>{item}</code>, <code>{referencia}</code>, <code>{data}</code>.</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Banners da Home -->
             <div class="card border-0 shadow-sm rounded-4 mt-4">
                 <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4">

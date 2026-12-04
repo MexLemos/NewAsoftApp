@@ -29,7 +29,7 @@ class ExportController extends Controller
                     ->get()
                     ->map(fn($u) => [
                         $u->name,
-                        $u->email,
+                        $u->email ?? 'N/D',
                         $u->phone ?? 'N/D',
                         $u->getRoleNames()->first() ?? 'Aluno',
                         $u->is_active ? 'Ativo' : 'Inativo',

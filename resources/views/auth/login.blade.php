@@ -10,6 +10,13 @@
             <p class="text-muted small">Insira as suas credenciais para aceder à plataforma.</p>
         </div>
 
+        @if(session('registration_pending'))
+            <div class="alert alert-info border-0 shadow-sm small py-3 mb-3">
+                <i class="fa-solid fa-clock me-2 text-primary"></i>
+                <strong>Aguarde o nosso feedback:</strong> {{ session('registration_pending') }}
+            </div>
+        @endif
+
         @if(session('status'))
             <div class="alert alert-success small py-2">{{ session('status') }}</div>
         @endif

@@ -31,4 +31,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'sms' => [
+        'provider'   => env('SMS_PROVIDER', 'log'),
+        'api_key'    => env('SMS_API_KEY'),
+        'api_secret' => env('SMS_API_SECRET'),
+        'sender'     => env('SMS_SENDER', 'ASoftMedia'),
+        'api_url'    => env('SMS_API_URL'),
+    ],
+
 ];

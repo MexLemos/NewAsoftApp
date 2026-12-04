@@ -468,7 +468,13 @@
                         <h6 class="fw-bold mb-2 text-center">{{ $service->title }}</h6>
                         <p class="text-muted small mb-4 text-center">{{ \Illuminate\Support\Str::limit($service->description, 80) }}</p>
                         <div class="mt-auto w-100 text-center">
-                            <a href="#contactos" class="btn btn-outline-secondary btn-sm rounded-pill px-4 fw-bold w-100"><i class="fa-solid fa-envelope me-1"></i> Fale Connosco</a>
+                            @if(!empty($service->link))
+                                <a href="{{ $service->link }}" @if(str_starts_with($service->link, 'http://') || str_starts_with($service->link, 'https://')) target="_blank" rel="noopener noreferrer" @endif class="btn btn-outline-primary btn-sm rounded-pill px-4 fw-bold w-100">
+                                    Ver mais <i class="fa-solid fa-arrow-right ms-1"></i>
+                                </a>
+                            @else
+                                <a href="#contactos" class="btn btn-outline-secondary btn-sm rounded-pill px-4 fw-bold w-100"><i class="fa-solid fa-envelope me-1"></i> Fale Connosco</a>
+                            @endif
                         </div>
                     </div>
                 </div>

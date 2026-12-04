@@ -302,6 +302,8 @@
                             {{ $lead->name }}
                             @if(str_contains($lead->message, 'PEDIDO DE COMPRA'))
                                 <span class="badge bg-success bg-opacity-10 text-success ms-1 small">Pedido</span>
+                            @elseif(str_contains($lead->message, 'INSCRIÇÃO ONLINE PENDENTE'))
+                                <span class="badge bg-warning text-dark ms-1 small">Inscrição</span>
                             @endif
                         </td>
                         <td class="text-muted">{{ $lead->email }}</td>
@@ -419,6 +421,12 @@
                             @csrf
                             <button type="submit" class="btn btn-success fw-bold"><i class="fa-solid fa-check me-1"></i> Aprovar Pedido</button>
                         </form>
+                    @endif
+
+                    @if(str_contains($lead->message, 'INSCRIÇÃO ONLINE PENDENTE'))
+                        <a href="{{ route('admin.usuarios', ['status' => 'pending']) }}" class="btn btn-warning text-dark fw-bold">
+                            <i class="fa-solid fa-user-check me-1"></i> Analisar Inscrição
+                        </a>
                     @endif
 
                     <a href="mailto:{{ $lead->email }}?subject=Contacto%20ASoftMedia:%20Referente%20ao%20seu%20pedido/submissão" class="btn btn-info fw-bold text-white shadow-sm"><i class="fa-solid fa-reply me-1"></i> Responder</a>

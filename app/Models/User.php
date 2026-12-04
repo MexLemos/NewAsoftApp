@@ -23,6 +23,7 @@ class User extends Authenticatable
         'email',
         'password',
         'is_active',
+        'registration_status',
         'phone',
         'photo',
         'require_password_change',

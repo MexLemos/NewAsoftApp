@@ -110,11 +110,27 @@
                 </li>
                 <li class="nav-item">
                     <a href="{{ route('admin.leads') }}" class="{{ request()->routeIs('admin.leads') ? 'active' : '' }}">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between align-items-center w-100">
                             <div><i class="fa-solid fa-bullhorn me-2 w-20px"></i> Leads / CRM</div>
                             @php $newLeadsCount = \App\Models\Lead::where('status', 'new')->count(); @endphp
                             @if($newLeadsCount > 0)
                                 <span class="badge bg-danger rounded-pill">{{ $newLeadsCount }}</span>
+                            @endif
+                        </div>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ route('admin.usuarios') }}" class="{{ request()->routeIs('admin.usuarios') ? 'active' : '' }}">
+                        <div class="d-flex justify-content-between align-items-center w-100">
+                            <div><i class="fa-solid fa-users me-2 w-20px"></i> Clientes / Alunos</div>
+                            @php
+                                $pendingRegistrationsCount = 0;
+                                try {
+                                    $pendingRegistrationsCount = \App\Models\User::where('registration_status', 'pending')->count();
+                                } catch (\Throwable $e) {}
+                            @endphp
+                            @if($pendingRegistrationsCount > 0)
+                                <span class="badge bg-warning text-dark rounded-pill">{{ $pendingRegistrationsCount }}</span>
                             @endif
                         </div>
                     </a>
@@ -151,9 +167,6 @@
                     <a href="{{ route('admin.funcionarios') }}" class="{{ request()->routeIs('admin.funcionarios') ? 'active' : '' }}"><i class="fa-solid fa-user-tie me-2 w-20px"></i> Funcionários</a>
                 </li>
                 <li class="nav-item border-top mt-3 pt-3 border-secondary border-opacity-25">
-                    <a href="{{ route('admin.usuarios') }}" class="{{ request()->routeIs('admin.usuarios') ? 'active' : '' }}"><i class="fa-solid fa-users me-2 w-20px"></i> Clientes / Alunos</a>
-                </li>
-                <li class="nav-item">
                     <a href="{{ route('admin.caixa') }}" class="{{ request()->routeIs('admin.caixa') ? 'active' : '' }}"><i class="fa-solid fa-cash-register me-2 w-20px"></i> Movimentos de Caixa</a>
                 </li>
                 <li class="nav-item">

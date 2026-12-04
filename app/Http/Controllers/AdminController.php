@@ -69,33 +69,70 @@ class AdminController extends Controller
 
     public function usuarios(Request $request)
     {
-        // ----- Search -----
-        $search = $request->input('search');
-        $query = \App\Models\User::whereHas('roles', function($q){
-                $q->whereIn('name', ['aluno', 'cliente', 'empresa']);
-            })
-            ->orWhereDoesntHave('roles');
+        $search       = trim((string) $request->input('search', ''));
+        $roleFilter   = strtolower(trim((string) $request->input('role', '')));
+        $statusFilter = strtolower(trim((string) $request->input('status', '')));
 
-        if (!empty($search)) {
-            $query->where(function($q) use ($search) {
-                $q->where('name', 'like', "%$search%")
-                  ->orWhere('email', 'like', "%$search%");
+        // Pedidos de inscrição online pendentes de análise (painel de aprovação rápida)
+        $pendingUsers = \App\Models\User::with('roles')
+            ->where('registration_status', 'pending')
+            ->latest()
+            ->get();
+
+        // Escopo principal: clientes, alunos, empresas ou utilizadores sem função
+        $query = \App\Models\User::with('roles')->where(function ($scope) {
+            $scope->whereHas('roles', function ($q) {
+                $q->whereIn('name', ['aluno', 'cliente', 'empresa']);
+            })->orWhereDoesntHave('roles');
+        });
+
+        // ----- Filtro por tipo / função -----
+        if ($roleFilter !== '') {
+            if ($roleFilter === 'sem_funcao') {
+                $query->whereDoesntHave('roles');
+            } elseif (in_array($roleFilter, ['aluno', 'cliente', 'empresa'], true)) {
+                $query->whereHas('roles', function ($q) use ($roleFilter) {
+                    $q->where('name', $roleFilter);
+                });
+            }
+        }
+
+        // ----- Filtro por estado -----
+        if ($statusFilter === 'active') {
+            $query->where('is_active', true);
+        } elseif ($statusFilter === 'inactive') {
+            $query->where('is_active', false);
+        } elseif ($statusFilter === 'pending') {
+            $query->where('registration_status', 'pending');
+        } elseif ($statusFilter === 'rejected') {
+            $query->where('registration_status', 'rejected');
+        }
+
+        // ----- Pesquisa -----
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhere('phone', 'like', "%{$search}%");
             });
         }
 
-        // ----- Sorting -----
-        $allowedSorts = ['name', 'email', 'is_active'];
+        // ----- Ordenação: Inativos ficam SEMPRE no fim da lista -----
+        $query->orderByRaw('CASE WHEN is_active = 1 THEN 0 ELSE 1 END ASC');
+
+        $allowedSorts = ['name', 'email'];
         $sort = $request->input('sort');
-        $dir  = $request->input('dir', 'asc');
-        if (in_array($sort, $allowedSorts)) {
+        $dir  = strtolower((string) $request->input('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        if (in_array($sort, $allowedSorts, true)) {
             $query->orderBy($sort, $dir);
         } else {
             $query->orderBy('name', 'asc');
         }
 
-        // ----- Pagination (15 per page) -----
-        $users = $query->latest()->paginate(15)->appends($request->except('page'));
-        return view('admin.usuarios', compact('users'));
+        // ----- Paginação (10 por página) -----
+        $users = $query->orderByDesc('id')->paginate(10)->withQueryString();
+
+        return view('admin.usuarios', compact('users', 'pendingUsers', 'roleFilter', 'statusFilter'));
     }
 
     public function funcionarios()
@@ -310,8 +347,9 @@ class AdminController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'category' => 'required|string',
-            'price' => 'nullable|numeric',
+            'price' => 'nullable|numeric|min:0',
             'description' => 'required|string',
+            'link' => ['nullable', 'string', 'max:500', 'regex:/^(https?:\/\/|\/)/i'],
         ]);
 
         $slug = \Illuminate\Support\Str::slug($request->name) . '-' . time();
@@ -347,6 +385,8 @@ class AdminController extends Controller
                 'slug' => $slug,
                 'description' => $request->description,
                 'icon' => $imagePath,
+                'link' => $request->filled('link') ? trim($request->link) : null,
+                'price' => $request->filled('price') ? (float) $request->price : null,
                 'is_featured' => $request->has('is_featured'),
             ]);
         }
@@ -356,20 +396,46 @@ class AdminController extends Controller
 
     public function storeUser(Request $request)
     {
+        $actor = auth()->user();
+        if (!$actor || !$actor->hasAnyRole(['admin', 'tech'])) {
+            abort(403, 'Apenas administradores e técnicos podem adicionar utilizadores.');
+        }
+
+        $roleName = strtolower(trim((string) $request->input('role', 'aluno')));
+        $studentRoles = ['aluno', 'cliente', 'empresa'];
+
+        // Técnico (Tech) só pode adicionar alunos/clientes/empresas
+        if (!$actor->hasRole('admin') && !in_array($roleName, $studentRoles, true)) {
+            abort(403, 'Apenas administradores podem adicionar membros da equipa interna.');
+        }
+
+        // Normalizar email (opcional para alunos/clientes/empresas; obrigatório para equipa interna)
+        $normalizedEmail = $request->filled('email')
+            ? mb_strtolower(trim((string) $request->input('email')), 'UTF-8')
+            : null;
+        $request->merge(['email' => $normalizedEmail]);
+
+        $isStudentRole = in_array($roleName, $studentRoles, true);
+
         $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
+            'name'     => 'required|string|max:255',
+            'email'    => ($isStudentRole ? 'nullable' : 'required') . '|string|lowercase|email|max:255|unique:users,email',
             'password' => 'nullable|string|min:8',
-            'phone' => 'nullable|string|max:20',
-            'role' => 'required|string'
+            'phone'    => 'nullable|string|max:25',
+            'role'     => 'required|string',
+        ], [
+            'email.unique' => 'Este endereço de e-mail já se encontra registado no sistema.',
         ]);
 
-        $roleName = strtolower($request->role);
-        
+        // Verificação reforçada de e-mail único (case-insensitive) quando informado
+        if ($normalizedEmail !== null && \App\Models\User::whereNotNull('email')->whereRaw('LOWER(email) = ?', [$normalizedEmail])->exists()) {
+            return redirect()->back()->withInput()->withErrors(['email' => 'Este endereço de e-mail já se encontra registado no sistema.']);
+        }
+
         $passwordToUse = $request->password;
         $requirePasswordChange = false;
 
-        if (!$passwordToUse && in_array($roleName, ['aluno', 'empresa', 'cliente'])) {
+        if (!$passwordToUse && $isStudentRole) {
             $passwordToUse = '1a2b3c4d';
             $requirePasswordChange = true;
         } elseif (!$passwordToUse) {
@@ -377,10 +443,12 @@ class AdminController extends Controller
         }
 
         $user = \App\Models\User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'phone' => $request->phone,
-            'password' => \Illuminate\Support\Facades\Hash::make($passwordToUse),
+            'name'                    => trim($request->name),
+            'email'                   => $normalizedEmail,
+            'phone'                   => $request->filled('phone') ? trim($request->phone) : null,
+            'password'                => \Illuminate\Support\Facades\Hash::make($passwordToUse),
+            'is_active'               => true,
+            'registration_status'     => 'approved',
             'require_password_change' => $requirePasswordChange,
         ]);
 
@@ -390,8 +458,8 @@ class AdminController extends Controller
         }
 
         activity('utilizadores')
-            ->causedBy(auth()->user())
-            ->withProperties(['ip' => request()->ip(), 'novo_user' => $user->email, 'role' => $roleName])
+            ->causedBy($actor)
+            ->withProperties(['ip' => request()->ip(), 'novo_user' => $user->email ?? 'sem-email', 'role' => $roleName])
             ->log('Novo utilizador criado: ' . $user->name . ' (' . $roleName . ')');
 
         return redirect()->back()->with('success', 'Usuário criado com sucesso!');
@@ -399,39 +467,141 @@ class AdminController extends Controller
 
     public function updateUser(Request $request, $id)
     {
+        $actor = auth()->user();
         $user = \App\Models\User::findOrFail($id);
-        
+        $studentRoles = ['aluno', 'cliente', 'empresa'];
+
+        $roleName = strtolower(trim((string) $request->input('role', 'aluno')));
+
+        // Técnico (Tech) só pode editar alunos/clientes/empresas e manter papéis de cliente/aluno
+        if (!$actor->hasRole('admin')) {
+            if ($user->hasAnyRole(['admin', 'tech', 'formador', 'instrutor']) || !in_array($roleName, $studentRoles, true)) {
+                abort(403, 'Sem permissão para editar este perfil de utilizador.');
+            }
+        }
+
+        $normalizedEmail = $request->filled('email')
+            ? mb_strtolower(trim((string) $request->input('email')), 'UTF-8')
+            : null;
+        $request->merge(['email' => $normalizedEmail]);
+
+        $isStudentRole = in_array($roleName, $studentRoles, true);
+
         $request->validate([
             'name'     => 'required|string|max:255',
-            'email'    => 'required|string|email|max:255|unique:users,email,'.$id,
+            'email'    => ($isStudentRole ? 'nullable' : 'required') . '|string|lowercase|email|max:255|unique:users,email,' . $id,
             'password' => 'nullable|string|min:8',
-            'phone'    => 'nullable|string|max:20',
-            'role'     => 'required|string'
+            'phone'    => 'nullable|string|max:25',
+            'role'     => 'required|string',
+        ], [
+            'email.unique' => 'Este endereço de e-mail já se encontra registado no sistema.',
         ]);
 
-        $user->name  = $request->name;
-        $user->email = $request->email;
-        $user->phone = $request->phone;
+        if ($normalizedEmail !== null && \App\Models\User::whereNotNull('email')->where('id', '!=', $id)->whereRaw('LOWER(email) = ?', [$normalizedEmail])->exists()) {
+            return redirect()->back()->withInput()->withErrors(['email' => 'Este endereço de e-mail já se encontra registado no sistema.']);
+        }
+
+        $user->name      = trim($request->name);
+        $user->email     = $normalizedEmail;
+        $user->phone     = $request->filled('phone') ? trim($request->phone) : null;
         $user->is_active = $request->has('is_active');
-        
+
+        if ($user->is_active && ($user->registration_status ?? 'approved') === 'pending') {
+            $user->registration_status = 'approved';
+        }
+
         if ($request->filled('password')) {
             $user->password = \Illuminate\Support\Facades\Hash::make($request->password);
         }
-        
+
         $user->save();
 
         if (class_exists(\Spatie\Permission\Models\Role::class)) {
-            $roleName = strtolower($request->role);
             $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => $roleName]);
             $user->syncRoles([$role]);
         }
 
         activity('utilizadores')
-            ->causedBy(auth()->user())
-            ->withProperties(['ip' => request()->ip(), 'user_editado' => $user->email])
+            ->causedBy($actor)
+            ->withProperties(['ip' => request()->ip(), 'user_editado' => $user->email ?? 'sem-email'])
             ->log('Utilizador editado: ' . $user->name);
 
         return redirect()->back()->with('success', 'Usuário atualizado com sucesso!');
+    }
+
+    public function approveUser($id)
+    {
+        $user = \App\Models\User::findOrFail($id);
+        $user->registration_status = 'approved';
+        $user->is_active = true;
+        $user->save();
+
+        if (class_exists(\Spatie\Permission\Models\Role::class) && $user->roles()->count() === 0) {
+            $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'aluno']);
+            $user->assignRole($role);
+        }
+
+        if ($user->email) {
+            \App\Models\Lead::where('email', $user->email)
+                ->where('message', 'like', '%INSCRIÇÃO ONLINE PENDENTE%')
+                ->update(['status' => 'qualified']);
+
+            try {
+                \Illuminate\Support\Facades\Mail::raw(
+                    "Olá {$user->name},\n\n"
+                    . "A sua inscrição na plataforma ASoftMedia foi APROVADA!\n"
+                    . "Já pode iniciar sessão com o seu e-mail ({$user->email}) e a senha definida no registo.\n\n"
+                    . "Bem-vindo(a)!\nEquipa ASoftMedia",
+                    function ($msg) use ($user) {
+                        $msg->to($user->email, $user->name)
+                            ->subject('ASoftMedia - Inscrição Aprovada!');
+                    }
+                );
+            } catch (\Throwable $e) {
+            }
+        }
+
+        activity('utilizadores')
+            ->causedBy(auth()->user())
+            ->withProperties(['ip' => request()->ip(), 'user_id' => $user->id, 'email' => $user->email])
+            ->log('Inscrição online aprovada: ' . $user->name . ' (' . ($user->email ?? 'sem email') . ')');
+
+        return redirect()->back()->with('success', "Inscrição de {$user->name} aprovada! A conta está ativa e pronta para acesso.");
+    }
+
+    public function rejectUser($id)
+    {
+        $user = \App\Models\User::findOrFail($id);
+        $user->registration_status = 'rejected';
+        $user->is_active = false;
+        $user->save();
+
+        if ($user->email) {
+            \App\Models\Lead::where('email', $user->email)
+                ->where('message', 'like', '%INSCRIÇÃO ONLINE PENDENTE%')
+                ->update(['status' => 'contacted']);
+
+            try {
+                \Illuminate\Support\Facades\Mail::raw(
+                    "Olá {$user->name},\n\n"
+                    . "Lamentamos informar que o seu pedido de inscrição na ASoftMedia não foi aprovado neste momento.\n"
+                    . "Para mais esclarecimentos, entre em contacto com a nossa equipa.\n\n"
+                    . "Cumprimentos,\nEquipa ASoftMedia",
+                    function ($msg) use ($user) {
+                        $msg->to($user->email, $user->name)
+                            ->subject('ASoftMedia - Atualização sobre a sua inscrição');
+                    }
+                );
+            } catch (\Throwable $e) {
+            }
+        }
+
+        activity('utilizadores')
+            ->causedBy(auth()->user())
+            ->withProperties(['ip' => request()->ip(), 'user_id' => $user->id, 'email' => $user->email])
+            ->log('Inscrição online recusada: ' . $user->name . ' (' . ($user->email ?? 'sem email') . ')');
+
+        return redirect()->back()->with('success', "Inscrição de {$user->name} foi recusada e a conta permanece bloqueada.");
     }
 
     public function destroyUser($id)
@@ -586,10 +756,14 @@ class AdminController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'required|string',
+            'link' => ['nullable', 'string', 'max:500', 'regex:/^(https?:\/\/|\/)/i'],
+            'price' => 'nullable|numeric|min:0',
         ]);
 
         $service->title = $request->name;
         $service->description = $request->description;
+        $service->link = $request->filled('link') ? trim($request->link) : null;
+        $service->price = $request->filled('price') ? (float) $request->price : null;
         $service->is_featured = $request->has('is_featured');
         
         if ($request->hasFile('image')) {
@@ -608,6 +782,12 @@ class AdminController extends Controller
             'address' => 'nullable|string',
             'facebook' => 'nullable|url',
             'instagram' => 'nullable|url',
+            'sms_provider' => 'nullable|string|in:log,telcosms,twilio,custom_http',
+            'sms_api_key' => 'nullable|string|max:255',
+            'sms_api_secret' => 'nullable|string|max:255',
+            'sms_sender' => 'nullable|string|max:50',
+            'sms_api_url' => 'nullable|url|max:500',
+            'sms_payment_template' => 'nullable|string|max:500',
         ]);
 
         $settings = [
@@ -616,6 +796,12 @@ class AdminController extends Controller
             'address' => $request->address,
             'facebook' => $request->facebook,
             'instagram' => $request->instagram,
+            'sms_provider' => $request->input('sms_provider', 'log'),
+            'sms_api_key' => $request->input('sms_api_key'),
+            'sms_api_secret' => $request->input('sms_api_secret'),
+            'sms_sender' => $request->input('sms_sender'),
+            'sms_api_url' => $request->input('sms_api_url'),
+            'sms_payment_template' => $request->input('sms_payment_template'),
         ];
         
         for ($i=1; $i<=3; $i++) {

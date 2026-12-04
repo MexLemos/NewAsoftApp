@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <div>
         <h2 class="h3 mb-1 fw-bold">Pagamentos (CRM)</h2>
         <p class="text-muted mb-0">Gestão de recebimentos, mensalidades e faturas.</p>
@@ -17,6 +17,18 @@
 @if(session('success'))
     <div class="alert alert-success alert-dismissible fade show shadow-sm border-0" role="alert">
         <i class="fa-solid fa-circle-check me-2"></i>{{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+@if($errors->any())
+    <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0" role="alert">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>
+        <ul class="mb-0 ps-3">
+            @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 @endif
@@ -54,6 +66,12 @@
                                 <span class="badge bg-success">Aprovado</span>
                             @elseif($pay->status == 'pending')
                                 <span class="badge bg-warning text-dark">Pendente</span>
+                                <form action="{{ route('admin.pagamentos.confirm', $pay->id) }}" method="POST" class="d-inline ms-1" onsubmit="return confirm('Confirmar este pagamento e enviar SMS de confirmação ao cliente?')">
+                                    @csrf
+                                    <button type="submit" class="btn btn-xs btn-outline-success py-0 px-2 small fw-bold" title="Confirmar pagamento e enviar SMS">
+                                        <i class="fa-solid fa-check"></i> Confirmar
+                                    </button>
+                                </form>
                             @else
                                 <span class="badge bg-danger">Rejeitado</span>
                             @endif
@@ -62,7 +80,7 @@
                     </tr>
                     @endforeach
                     @if($payments->isEmpty())
-                        <tr><td colspan="7" class="text-center py-4 text-muted">Nenhum pagamento registado.</td></tr>
+                        <tr><td colspan="8" class="text-center py-4 text-muted">Nenhum pagamento registado.</td></tr>
                     @endif
                 </tbody>
             </table>
@@ -88,45 +106,64 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label text-muted small fw-bold">Referência / Fatura (Opcional)</label>
-                            <input type="text" name="reference" class="form-control" placeholder="Ex: FT 2023/123">
+                            <input type="text" name="reference" class="form-control" placeholder="Ex: FT 2026/123">
                         </div>
                         <div class="col-md-12">
-                            <label class="form-label text-muted small fw-bold">Cliente / Aluno</label>
+                            <label class="form-label text-muted small fw-bold">Cliente / Aluno (Apenas Ativos)</label>
                             <select name="client_id" class="form-select" required>
-                                <option value="" disabled selected>Selecione um cliente...</option>
+                                <option value="" disabled selected>Selecione um cliente ativo...</option>
                                 @foreach($clients as $cli)
-                                    <option value="{{ $cli->id }}">{{ $cli->name }} ({{ $cli->email }})</option>
+                                    @php
+                                        $contactInfo = $cli->email ?: ($cli->phone ?: 'Sem contacto');
+                                    @endphp
+                                    <option value="{{ $cli->id }}">{{ $cli->name }} ({{ $contactInfo }})</option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="col-md-12">
-                            <label class="form-label text-muted small fw-bold">Serviço / Produto Consumido</label>
-                            <select name="item_consumed" class="form-select" required>
-                                <option value="" disabled selected>Selecione o que foi consumido...</option>
+                            <label class="form-label text-muted small fw-bold">Serviço / Curso / Produto Consumido</label>
+                            <select name="item_consumed" id="item_consumed_select" class="form-select" required>
+                                <option value="" data-price="" disabled selected>Selecione o que foi consumido...</option>
                                 <optgroup label="Cursos / Formações">
                                     @foreach($courses as $course)
-                                        <option value="Curso: {{ $course->title }}">Curso: {{ $course->title }}</option>
+                                        @php
+                                            $coursePrice = $course->is_free ? 0 : ($course->price !== null ? (float) $course->price : null);
+                                        @endphp
+                                        <option value="Curso: {{ $course->title }}" data-price="{{ $coursePrice !== null ? number_format($coursePrice, 2, '.', '') : '' }}">
+                                            Curso: {{ $course->title }}@if($course->is_free) (Grátis)@elseif($coursePrice > 0) — {{ number_format($coursePrice, 2, ',', '.') }} Kz@endif
+                                        </option>
                                     @endforeach
                                 </optgroup>
                                 <optgroup label="Serviços (TI / Consultoria)">
                                     @foreach($services as $service)
-                                        <option value="Serviço: {{ $service->title }}">Serviço: {{ $service->title }}</option>
+                                        @php
+                                            $servicePrice = ($service->price !== null && (float) $service->price > 0) ? (float) $service->price : null;
+                                        @endphp
+                                        <option value="Serviço: {{ $service->title }}" data-price="{{ $servicePrice !== null ? number_format($servicePrice, 2, '.', '') : '' }}">
+                                            Serviço: {{ $service->title }}@if($servicePrice !== null) — {{ number_format($servicePrice, 2, ',', '.') }} Kz@endif
+                                        </option>
                                     @endforeach
                                 </optgroup>
                                 <optgroup label="Produtos (Loja)">
                                     @foreach($products as $product)
-                                        <option value="Produto: {{ $product->name }}">Produto: {{ $product->name }}</option>
+                                        @php
+                                            $productPrice = ($product->price !== null && (float) $product->price > 0) ? (float) $product->price : null;
+                                        @endphp
+                                        <option value="Produto: {{ $product->name }}" data-price="{{ $productPrice !== null ? number_format($productPrice, 2, '.', '') : '' }}">
+                                            Produto: {{ $product->name }}@if($productPrice !== null) — {{ number_format($productPrice, 2, ',', '.') }} Kz@endif
+                                        </option>
                                     @endforeach
                                 </optgroup>
                                 <optgroup label="Outros">
-                                    <option value="Outro (Mensalidade Personalizada)">Outro (Mensalidade Personalizada)</option>
-                                    <option value="Pagamento Diversos">Pagamento Diversos</option>
+                                    <option value="Outro (Mensalidade Personalizada)" data-price="">Outro (Mensalidade Personalizada)</option>
+                                    <option value="Pagamento Diversos" data-price="">Pagamento Diversos</option>
                                 </optgroup>
                             </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label text-muted small fw-bold">Valor (Kz)</label>
-                            <input type="number" step="0.01" name="amount" class="form-control fw-bold text-success" required>
+                            <input type="number" step="0.01" min="0" name="amount" id="payment_amount_input" class="form-control fw-bold text-success" required>
+                            <small class="text-muted" id="amountAutoHint" style="display: none;">Valor preenchido automaticamente (editável).</small>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label text-muted small fw-bold">Método</label>
@@ -148,6 +185,12 @@
                             <label class="form-label text-muted small fw-bold">Observações (Descrição do Serviço/Curso)</label>
                             <textarea name="observation" class="form-control" rows="2" placeholder="Ex: Mensalidade de Novembro - Curso de Inglês"></textarea>
                         </div>
+                        <div class="col-12">
+                            <div class="alert alert-light border small text-muted mb-0 py-2">
+                                <i class="fa-solid fa-comment-sms text-primary me-1"></i>
+                                Quando o pagamento for confirmado (<b>Aprovado / Liquidado</b>), será enviada automaticamente uma mensagem SMS de confirmação para o telefone registado do cliente.
+                            </div>
+                        </div>
                     </div>
                 </form>
             </div>
@@ -158,4 +201,26 @@
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const itemSelect = document.getElementById('item_consumed_select');
+    const amountInput = document.getElementById('payment_amount_input');
+    const autoHint = document.getElementById('amountAutoHint');
+
+    if (itemSelect && amountInput) {
+        itemSelect.addEventListener('change', function() {
+            const selectedOption = this.options[this.selectedIndex];
+            const configuredPrice = selectedOption ? selectedOption.getAttribute('data-price') : '';
+
+            if (configuredPrice !== null && configuredPrice !== '' && !isNaN(parseFloat(configuredPrice))) {
+                amountInput.value = parseFloat(configuredPrice).toFixed(2);
+                if (autoHint) autoHint.style.display = 'block';
+            } else {
+                if (autoHint) autoHint.style.display = 'none';
+            }
+        });
+    }
+});
+</script>
 @endsection

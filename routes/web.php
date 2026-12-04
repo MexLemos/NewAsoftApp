@@ -160,6 +160,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/admin/leads/{id}/read', [AdminController::class, 'markLeadRead'])->whereNumber('id')->name('admin.leads.read');
         Route::post('/admin/leads/{id}/approve-courses', [AdminController::class, 'approveLeadCourses'])->whereNumber('id')->name('admin.leads.approve_courses');
         Route::post('/admin/visitas/reset', [AdminController::class, 'resetVisits'])->name('admin.visitas.reset');
+
+        // Gestão de Clientes / Alunos & Aprovação de Inscrições (Admin e Tech)
+        Route::get('/admin/usuarios', [AdminController::class, 'usuarios'])->name('admin.usuarios');
+        Route::post('/admin/usuarios', [AdminController::class, 'storeUser'])->name('admin.usuarios.store');
+        Route::post('/admin/usuarios/store', [AdminController::class, 'storeUser'])->name('admin.store.user');
+        Route::post('/admin/usuarios/{id}/update', [AdminController::class, 'updateUser'])->whereNumber('id')->name('admin.usuarios.update');
+        Route::post('/admin/usuarios/{id}/approve', [AdminController::class, 'approveUser'])->whereNumber('id')->name('admin.usuarios.approve');
+        Route::post('/admin/usuarios/{id}/reject', [AdminController::class, 'rejectUser'])->whereNumber('id')->name('admin.usuarios.reject');
     });
 
     // Recursos Humanos / Marcação de Ponto (Todos os funcionários)
@@ -170,18 +178,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // Gestão Administrativa & Financeira (Apenas Admin)
     Route::middleware(['role:admin'])->group(function () {
-        Route::get('/admin/usuarios', [AdminController::class, 'usuarios'])->name('admin.usuarios');
-        Route::post('/admin/usuarios', [AdminController::class, 'storeUser'])->name('admin.usuarios.store');
-        Route::post('/admin/usuarios/store', [AdminController::class, 'storeUser'])->name('admin.store.user');
-        Route::post('/admin/usuarios/{id}/update', [AdminController::class, 'updateUser'])->name('admin.usuarios.update');
-        Route::delete('/admin/usuarios/{id}', [AdminController::class, 'destroyUser'])->name('admin.usuarios.destroy');
-        Route::get('/admin/usuarios/{id}/certificado', [AdminController::class, 'emitirCertificadoManual'])->name('admin.certificados.emitir');
+        Route::delete('/admin/usuarios/{id}', [AdminController::class, 'destroyUser'])->whereNumber('id')->name('admin.usuarios.destroy');
+        Route::get('/admin/usuarios/{id}/certificado', [AdminController::class, 'emitirCertificadoManual'])->whereNumber('id')->name('admin.certificados.emitir');
 
         Route::get('/admin/funcionarios', [AdminController::class, 'funcionarios'])->name('admin.funcionarios');
         
         // CRM / Financeiro
         Route::get('/admin/pagamentos', [CrmController::class, 'pagamentos'])->name('admin.pagamentos');
         Route::post('/admin/pagamentos', [CrmController::class, 'registrarPagamento'])->name('admin.pagamentos.store');
+        Route::post('/admin/pagamentos/{id}/confirm', [CrmController::class, 'confirmarPagamento'])->whereNumber('id')->name('admin.pagamentos.confirm');
         
         Route::get('/admin/propinas', [CrmController::class, 'propinas'])->name('admin.propinas');
         Route::match(['get', 'post'], '/admin/propinas/gerar', [CrmController::class, 'gerarPropinas'])->name('admin.propinas.gerar');

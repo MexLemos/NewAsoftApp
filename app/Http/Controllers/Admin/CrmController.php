@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\CrmPayment;
 use App\Models\CrmCashMovement;
 use App\Models\User;
+use App\Services\SmsService;
 
 class CrmController extends Controller
 {
@@ -14,19 +15,29 @@ class CrmController extends Controller
     public function pagamentos()
     {
         $payments = CrmPayment::with(['client', 'employee'])->latest()->get();
-        // Buscar apenas users que sejam clientes/alunos
-        $clients = User::whereHas('roles', function($q) {
-            $q->whereIn('name', ['aluno', 'cliente', 'empresa']);
-        })->orWhereDoesntHave('roles')->get();
 
-        $courses = \App\Models\Course::latest()->get();
-        $services = \App\Models\Service::latest()->get();
-        $products = \App\Models\Product::latest()->get();
+        // Buscar APENAS clientes/alunos ativos, aprovados e existentes
+        $clients = User::where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('registration_status')
+                  ->orWhere('registration_status', 'approved');
+            })
+            ->where(function ($q) {
+                $q->whereHas('roles', function ($r) {
+                    $r->whereIn('name', ['aluno', 'cliente', 'empresa']);
+                })->orWhereDoesntHave('roles');
+            })
+            ->orderBy('name', 'asc')
+            ->get();
+
+        $courses = \App\Models\Course::orderBy('title', 'asc')->get();
+        $services = \App\Models\Service::orderBy('title', 'asc')->get();
+        $products = \App\Models\Product::orderBy('name', 'asc')->get();
 
         return view('admin.pagamentos', compact('payments', 'clients', 'courses', 'services', 'products'));
     }
 
-    public function registrarPagamento(Request $request)
+    public function registrarPagamento(Request $request, SmsService $smsService)
     {
         $request->validate([
             'date' => 'required|date',
@@ -38,7 +49,24 @@ class CrmController extends Controller
             'item_consumed' => 'required|string'
         ]);
 
-        $reference = $request->reference ?? 'PAG-' . strtoupper(uniqid());
+        // Em registo manual direto (sem tuition_id), garantir que o cliente está ativo
+        if (!$request->filled('tuition_id')) {
+            $clientActive = User::where('id', $request->client_id)
+                ->where('is_active', true)
+                ->where(function ($q) {
+                    $q->whereNull('registration_status')
+                      ->orWhere('registration_status', 'approved');
+                })
+                ->exists();
+
+            if (!$clientActive) {
+                return back()->withInput()->withErrors([
+                    'client_id' => 'O cliente/aluno selecionado está inativo ou pendente de aprovação.',
+                ]);
+            }
+        }
+
+        $reference = $request->filled('reference') ? $request->reference : 'PAG-' . strtoupper(uniqid());
 
         $payment = CrmPayment::create([
             'date' => $request->date,
@@ -52,7 +80,9 @@ class CrmController extends Controller
             'employee_id' => auth()->id()
         ]);
 
-        // Se o pagamento for criado já como 'aprovado', gera movimento de caixa automático
+        $smsFeedback = '';
+
+        // Se o pagamento for criado já como 'aprovado', gera movimento de caixa automático e envia SMS
         if ($payment->status === 'approved') {
             CrmCashMovement::create([
                 'date' => $payment->date,
@@ -64,12 +94,16 @@ class CrmController extends Controller
             ]);
             
             // Se veio um tuition_id na request, atualiza o status da propina
-            if ($request->has('tuition_id')) {
+            if ($request->filled('tuition_id')) {
                 \App\Models\Tuition::where('id', $request->tuition_id)->update([
                     'status' => 'paid',
                     'crm_payment_id' => $payment->id
                 ]);
             }
+
+            // Enviar SMS de confirmação ao cliente
+            $smsResult = $smsService->sendPaymentConfirmation($payment);
+            $smsFeedback = ' ' . $smsResult['message'];
         }
 
         activity('financeiro')
@@ -85,7 +119,47 @@ class CrmController extends Controller
             ])
             ->log('Pagamento registado: ' . $payment->reference . ' — ' . number_format($payment->amount, 2, ',', '.') . ' Kz');
 
-        return back()->with('success', 'Pagamento registado com sucesso!');
+        return back()->with('success', 'Pagamento registado com sucesso!' . $smsFeedback);
+    }
+
+    public function confirmarPagamento($id, Request $request, SmsService $smsService)
+    {
+        $payment = CrmPayment::with('client')->findOrFail($id);
+
+        if ($payment->status === 'approved') {
+            return back()->with('success', 'Este pagamento já se encontra confirmado.');
+        }
+
+        $payment->status = 'approved';
+        $payment->save();
+
+        // Gerar movimento de caixa caso ainda não exista para esta referência
+        $movementExists = CrmCashMovement::where('reference', $payment->reference)->exists();
+        if (!$movementExists) {
+            CrmCashMovement::create([
+                'date'        => $payment->date,
+                'type'        => 'in',
+                'amount'      => $payment->amount,
+                'description' => 'Pagamento Confirmado: ' . ($payment->client->name ?? 'Cliente Desconhecido'),
+                'reference'   => $payment->reference,
+                'employee_id' => auth()->id(),
+            ]);
+        }
+
+        $smsResult = $smsService->sendPaymentConfirmation($payment);
+
+        activity('financeiro')
+            ->causedBy(auth()->user())
+            ->withProperties([
+                'ip'         => $request->ip(),
+                'referencia' => $payment->reference,
+                'valor'      => $payment->amount,
+                'cliente_id' => $payment->client_id,
+                'sms_sent'   => $smsResult['sent'],
+            ])
+            ->log('Pagamento confirmado: ' . $payment->reference . ' — ' . number_format($payment->amount, 2, ',', '.') . ' Kz');
+
+        return back()->with('success', 'Pagamento confirmado com sucesso! ' . $smsResult['message']);
     }
 
     // --- CAIXA ---

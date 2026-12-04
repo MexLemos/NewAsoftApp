@@ -27,7 +27,27 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
-        if (! Auth::user()->is_active) {
+        $user = Auth::user();
+
+        if (($user->registration_status ?? 'approved') === 'pending') {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'email' => __('A sua inscrição ainda está em análise pela nossa equipa. Por favor, aguarde o nosso feedback.'),
+            ]);
+        }
+
+        if (($user->registration_status ?? 'approved') === 'rejected') {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'email' => __('O seu pedido de inscrição não foi aprovado. Contacte a administração para mais informações.'),
+            ]);
+        }
+
+        if (! $user->is_active) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
