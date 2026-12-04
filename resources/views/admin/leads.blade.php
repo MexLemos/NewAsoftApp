@@ -276,77 +276,77 @@
     <div class="card-body px-0 pb-0 mt-3">
         <form action="{{ route('admin.leads.bulk_destroy') }}" method="POST" id="bulkForm" onsubmit="return confirm('Tem a certeza que deseja excluir as notificações selecionadas?')">
             @csrf
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th class="ps-4" style="width: 40px;">
-                                <input type="checkbox" class="form-check-input" id="checkAllLeads" title="Selecionar todas">
-                            </th>
-                            <th>Nome</th>
-                            <th>Email</th>
-                            <th>Assunto / Resumo</th>
-                            <th>Data</th>
-                            <th>Status</th>
-                            <th class="text-end pe-4">Ações</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($leads as $lead)
-                        <tr class="{{ $lead->status === 'new' ? 'bg-primary bg-opacity-10' : '' }}">
-                            <td class="ps-4">
-                                <input type="checkbox" name="ids[]" value="{{ $lead->id }}" class="form-check-input lead-check">
-                            </td>
-                            <td class="fw-medium">
-                                {{ $lead->name }}
-                                @if(str_contains($lead->message, 'PEDIDO DE COMPRA'))
-                                    <span class="badge bg-success bg-opacity-10 text-success ms-1 small">Pedido</span>
-                                @endif
-                            </td>
-                            <td class="text-muted">{{ $lead->email }}</td>
-                            <td>{{ Str::limit($lead->message, 40) }}</td>
-                            <td class="text-muted small">
-                                {{ $lead->created_at->format('d/m/Y H:i') }}
-                                <small class="d-block text-muted opacity-75">{{ $lead->created_at->diffForHumans() }}</small>
-                            </td>
-                            <td>
-                                @if($lead->status === 'new')
-                                    <span class="badge bg-warning text-dark">Novo / Pendente</span>
-                                @elseif($lead->status === 'qualified')
-                                    <span class="badge bg-success">Aprovado / Qualificado</span>
-                                @elseif($lead->status === 'contacted')
-                                    <span class="badge bg-info">Visualizado</span>
-                                @else
-                                    <span class="badge bg-secondary">{{ $lead->status }}</span>
-                                @endif
-                            </td>
-                            <td class="text-end pe-4">
-                                <button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#modalLead{{ $lead->id }}">
-                                    Ver Detalhes
-                                </button>
-                                
-                                {{-- Formulário de Exclusão Individual --}}
-                                <form action="{{ route('admin.leads.destroy', $lead->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Tem a certeza que deseja excluir a notificação de {{ addslashes($lead->name) }}?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-outline-danger ms-1" title="Excluir Notificação">
-                                        <i class="fa-solid fa-trash"></i>
-                                    </button>
-                                </form>
-                            </td>
-                        </tr>
-                        @empty
-                        <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
-                                <i class="fa-regular fa-bell-slash fa-3x mb-3 d-block opacity-25"></i>
-                                Nenhuma notificação ou lead registada.
-                            </td>
-                        </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
         </form>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4" style="width: 40px;">
+                            <input type="checkbox" class="form-check-input" id="checkAllLeads" title="Selecionar todas">
+                        </th>
+                        <th>Nome</th>
+                        <th>Email</th>
+                        <th>Assunto / Resumo</th>
+                        <th>Data</th>
+                        <th>Status</th>
+                        <th class="text-end pe-4">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($leads as $lead)
+                    <tr class="{{ $lead->status === 'new' ? 'bg-primary bg-opacity-10' : '' }}">
+                        <td class="ps-4">
+                            <input type="checkbox" name="ids[]" value="{{ $lead->id }}" form="bulkForm" class="form-check-input lead-check">
+                        </td>
+                        <td class="fw-medium">
+                            {{ $lead->name }}
+                            @if(str_contains($lead->message, 'PEDIDO DE COMPRA'))
+                                <span class="badge bg-success bg-opacity-10 text-success ms-1 small">Pedido</span>
+                            @endif
+                        </td>
+                        <td class="text-muted">{{ $lead->email }}</td>
+                        <td>{{ Str::limit($lead->message, 40) }}</td>
+                        <td class="text-muted small">
+                            {{ $lead->created_at->format('d/m/Y H:i') }}
+                            <small class="d-block text-muted opacity-75">{{ $lead->created_at->diffForHumans() }}</small>
+                        </td>
+                        <td>
+                            @if($lead->status === 'new')
+                                <span class="badge bg-warning text-dark">Novo / Pendente</span>
+                            @elseif($lead->status === 'qualified')
+                                <span class="badge bg-success">Aprovado / Qualificado</span>
+                            @elseif($lead->status === 'contacted')
+                                <span class="badge bg-info">Visualizado</span>
+                            @else
+                                <span class="badge bg-secondary">{{ $lead->status }}</span>
+                            @endif
+                        </td>
+                        <td class="text-end pe-4">
+                            <button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#modalLead{{ $lead->id }}">
+                                Ver Detalhes
+                            </button>
+                            
+                            {{-- Formulário de Exclusão Individual --}}
+                            <form action="{{ route('admin.leads.destroy', $lead->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Tem a certeza que deseja excluir a notificação de {{ addslashes($lead->name) }}?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-sm btn-outline-danger ms-1" title="Excluir Notificação">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                            <i class="fa-regular fa-bell-slash fa-3x mb-3 d-block opacity-25"></i>
+                            Nenhuma notificação ou lead registada.
+                        </td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
