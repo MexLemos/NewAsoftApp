@@ -14,6 +14,8 @@ class CrmController extends Controller
     // --- PAGAMENTOS ---
     public function pagamentos()
     {
+        User::ensureRegistrationColumnsExist();
+        \App\Models\Service::ensureColumnsExist();
         $payments = CrmPayment::with(['client', 'employee'])->latest()->get();
 
         // Buscar APENAS clientes/alunos ativos, aprovados e existentes
@@ -39,6 +41,7 @@ class CrmController extends Controller
 
     public function registrarPagamento(Request $request, SmsService $smsService)
     {
+        User::ensureRegistrationColumnsExist();
         $request->validate([
             'date' => 'required|date',
             'amount' => 'required|numeric|min:0',

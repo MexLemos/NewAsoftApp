@@ -8,6 +8,7 @@ class PageController extends Controller
 {
     public function home()
     {
+        \App\Models\Service::ensureColumnsExist();
         $courses = \App\Models\Course::where('is_published', true)->take(3)->get();
         $products = \App\Models\Product::where('is_featured', true)->latest()->take(3)->get();
         $services = \App\Models\Service::where('is_featured', true)->latest()->take(3)->get();

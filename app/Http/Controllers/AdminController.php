@@ -63,12 +63,14 @@ class AdminController extends Controller
 
     public function servicos()
     {
+        \App\Models\Service::ensureColumnsExist();
         $services = \App\Models\Service::latest()->get();
         return view('admin.servicos', compact('services'));
     }
 
     public function usuarios(Request $request)
     {
+        \App\Models\User::ensureRegistrationColumnsExist();
         $search       = trim((string) $request->input('search', ''));
         $roleFilter   = strtolower(trim((string) $request->input('role', '')));
         $statusFilter = strtolower(trim((string) $request->input('status', '')));
@@ -344,6 +346,14 @@ class AdminController extends Controller
 
     public function storeItem(Request $request)
     {
+        if ($request->filled('link')) {
+            $rawLink = trim((string) $request->input('link'));
+            if (!preg_match('/^(https?:\/\/|\/|#|javascript:|data:)/i', $rawLink)) {
+                $rawLink = 'https://' . $rawLink;
+            }
+            $request->merge(['link' => $rawLink]);
+        }
+
         $request->validate([
             'name' => 'required|string|max:255',
             'category' => 'required|string',
@@ -380,15 +390,21 @@ class AdminController extends Controller
                 'is_featured' => $request->has('is_featured'),
             ]);
         } elseif ($request->category === 'servico') {
-            \App\Models\Service::create([
+            \App\Models\Service::ensureColumnsExist();
+            $serviceData = [
                 'title' => $request->name,
                 'slug' => $slug,
                 'description' => $request->description,
                 'icon' => $imagePath,
-                'link' => $request->filled('link') ? trim($request->link) : null,
-                'price' => $request->filled('price') ? (float) $request->price : null,
                 'is_featured' => $request->has('is_featured'),
-            ]);
+            ];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('services', 'link')) {
+                $serviceData['link'] = $request->filled('link') ? trim($request->link) : null;
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('services', 'price')) {
+                $serviceData['price'] = $request->filled('price') ? (float) $request->price : null;
+            }
+            \App\Models\Service::create($serviceData);
         }
 
         return redirect()->back()->with('success', 'Item adicionado com sucesso!');
@@ -396,6 +412,7 @@ class AdminController extends Controller
 
     public function storeUser(Request $request)
     {
+        \App\Models\User::ensureRegistrationColumnsExist();
         $actor = auth()->user();
         if (!$actor || !$actor->hasAnyRole(['admin', 'tech'])) {
             abort(403, 'Apenas administradores e técnicos podem adicionar utilizadores.');
@@ -467,6 +484,7 @@ class AdminController extends Controller
 
     public function updateUser(Request $request, $id)
     {
+        \App\Models\User::ensureRegistrationColumnsExist();
         $actor = auth()->user();
         $user = \App\Models\User::findOrFail($id);
         $studentRoles = ['aluno', 'cliente', 'empresa'];
@@ -531,6 +549,7 @@ class AdminController extends Controller
 
     public function approveUser($id)
     {
+        \App\Models\User::ensureRegistrationColumnsExist();
         $user = \App\Models\User::findOrFail($id);
         $user->registration_status = 'approved';
         $user->is_active = true;
@@ -571,6 +590,7 @@ class AdminController extends Controller
 
     public function rejectUser($id)
     {
+        \App\Models\User::ensureRegistrationColumnsExist();
         $user = \App\Models\User::findOrFail($id);
         $user->registration_status = 'rejected';
         $user->is_active = false;
@@ -751,8 +771,17 @@ class AdminController extends Controller
 
     public function updateService(Request $request, $id)
     {
+        \App\Models\Service::ensureColumnsExist();
         $service = \App\Models\Service::findOrFail($id);
-        
+
+        if ($request->filled('link')) {
+            $rawLink = trim((string) $request->input('link'));
+            if (!preg_match('/^(https?:\/\/|\/|#|javascript:|data:)/i', $rawLink)) {
+                $rawLink = 'https://' . $rawLink;
+            }
+            $request->merge(['link' => $rawLink]);
+        }
+
         $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'required|string',
@@ -762,14 +791,18 @@ class AdminController extends Controller
 
         $service->title = $request->name;
         $service->description = $request->description;
-        $service->link = $request->filled('link') ? trim($request->link) : null;
-        $service->price = $request->filled('price') ? (float) $request->price : null;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('services', 'link')) {
+            $service->link = $request->filled('link') ? trim($request->link) : null;
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('services', 'price')) {
+            $service->price = $request->filled('price') ? (float) $request->price : null;
+        }
         $service->is_featured = $request->has('is_featured');
-        
+
         if ($request->hasFile('image')) {
             $service->icon = $request->file('image')->store('produtos', 'public');
         }
-        
+
         $service->save();
         return back()->with('success', 'Serviço atualizado com sucesso!');
     }

@@ -95,6 +95,7 @@ class RegisteredUserController extends Controller
         }
 
         // 7. Criar conta em estado PENDENTE (não ativa, aguardando aprovação do Admin/Tech)
+        User::ensureRegistrationColumnsExist();
         $user = User::create([
             'name'                => $request->name,
             'email'               => $normalizedEmail,

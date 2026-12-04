@@ -11,14 +11,17 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('services', function (Blueprint $table) {
-            if (!Schema::hasColumn('services', 'link')) {
-                $table->string('link', 500)->nullable()->after('icon');
-            }
-            if (!Schema::hasColumn('services', 'price')) {
-                $table->decimal('price', 10, 2)->nullable()->after('link');
-            }
-        });
+        if (!Schema::hasColumn('services', 'link')) {
+            Schema::table('services', function (Blueprint $table) {
+                $table->string('link', 500)->nullable();
+            });
+        }
+
+        if (!Schema::hasColumn('services', 'price')) {
+            Schema::table('services', function (Blueprint $table) {
+                $table->decimal('price', 10, 2)->nullable();
+            });
+        }
     }
 
     /**
