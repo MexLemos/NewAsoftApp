@@ -782,7 +782,7 @@ class AdminController extends Controller
             'address' => 'nullable|string',
             'facebook' => 'nullable|url',
             'instagram' => 'nullable|url',
-            'sms_provider' => 'nullable|string|in:log,telcosms,twilio,custom_http',
+            'sms_provider' => 'nullable|string|in:log,smsgate,traccar,telcosms,twilio,custom_http',
             'sms_api_key' => 'nullable|string|max:255',
             'sms_api_secret' => 'nullable|string|max:255',
             'sms_sender' => 'nullable|string|max:50',
@@ -827,6 +827,27 @@ class AdminController extends Controller
         }
 
         return redirect()->back()->with('success', 'Configurações atualizadas com sucesso!');
+    }
+
+    public function testSms(Request $request, \App\Services\SmsService $smsService)
+    {
+        $request->validate([
+            'test_phone' => 'required|string|max:25',
+            'test_message' => 'nullable|string|max:320',
+        ]);
+
+        $company = \App\Models\Setting::where('key', 'company_name')->value('value') ?: config('app.name', 'ASoftMedia');
+        $body = $request->filled('test_message')
+            ? trim($request->test_message)
+            : "{$company}: Teste de envio de SMS configurado com sucesso!";
+
+        $result = $smsService->send($request->test_phone, $body, ['type' => 'manual_test']);
+
+        if ($result['sent']) {
+            return redirect()->back()->with('success', $result['message']);
+        }
+
+        return redirect()->back()->with('error', $result['message']);
     }
 
     public function storePartner(Request $request)

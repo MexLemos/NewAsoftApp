@@ -206,6 +206,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         
         Route::get('/admin/configuracoes', [AdminController::class, 'configuracoes'])->name('admin.configuracoes');
         Route::post('/admin/configuracoes', [AdminController::class, 'updateConfiguracoes'])->name('admin.configuracoes.update');
+        Route::post('/admin/configuracoes/test-sms', [AdminController::class, 'testSms'])->name('admin.configuracoes.test_sms');
         
         Route::post('/admin/parceiros/store', [AdminController::class, 'storePartner'])->name('admin.parceiros.store');
         Route::put('/admin/parceiros/{id}', [AdminController::class, 'updatePartner'])->name('admin.parceiros.update');

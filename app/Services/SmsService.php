@@ -77,7 +77,40 @@ class SmsService
         ];
 
         try {
-            if ($provider === 'telcosms' && $apiKey !== '') {
+            if ($provider === 'smsgate' && $apiKey !== '' && $apiSecret !== '') {
+                // SMSGate (Android SMS Gateway — Cloud Grátis via telemóvel Android)
+                $endpoint = $apiUrl !== '' ? $apiUrl : 'https://api.sms-gate.app/3rdparty/v1/message';
+
+                $response = Http::timeout(12)
+                    ->withBasicAuth($apiKey, $apiSecret)
+                    ->acceptJson()
+                    ->post($endpoint, [
+                        'textMessage'  => ['text' => $message],
+                        'message'      => $message,
+                        'phoneNumbers' => [$normalized['e164']],
+                    ]);
+
+                $result['sent'] = $response->successful();
+                $result['message'] = $response->successful()
+                    ? 'SMS enviado via SMSGate (Android) para ' . $normalized['e164']
+                    : 'Falha ao enviar SMS via SMSGate (HTTP ' . $response->status() . ')';
+            } elseif ($provider === 'traccar' && $apiKey !== '') {
+                // Traccar SMS Gateway (Android — Cloud ou IP local)
+                $endpoint = $apiUrl !== '' ? $apiUrl : 'https://www.traccar.org/sms/';
+
+                $response = Http::timeout(12)
+                    ->withHeaders(['Authorization' => $apiKey])
+                    ->acceptJson()
+                    ->post($endpoint, [
+                        'to'      => $normalized['e164'],
+                        'message' => $message,
+                    ]);
+
+                $result['sent'] = $response->successful();
+                $result['message'] = $response->successful()
+                    ? 'SMS enviado via Traccar SMS Gateway para ' . $normalized['e164']
+                    : 'Falha ao enviar SMS via Traccar (HTTP ' . $response->status() . ')';
+            } elseif ($provider === 'telcosms' && $apiKey !== '') {
                 $localNumber = preg_replace('/^\+?244/', '', $normalized['e164']);
                 $endpoint = $apiUrl !== '' ? $apiUrl : 'https://www.telcosms.co.ao/send_message';
 

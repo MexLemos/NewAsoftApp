@@ -1,6 +1,20 @@
 @extends('layouts.admin')
 
 @section('content')
+@if(session('success'))
+    <div class="alert alert-success alert-dismissible fade show shadow-sm border-0 mb-3" role="alert">
+        <i class="fa-solid fa-circle-check me-2"></i>{{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+@if(session('error'))
+    <div class="alert alert-warning alert-dismissible fade show shadow-sm border-0 mb-3" role="alert">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>{{ session('error') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
 <form action="{{ route('admin.configuracoes.update') }}" method="POST" enctype="multipart/form-data">
     @csrf
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -55,20 +69,27 @@
 
             <!-- Gateway de SMS (Confirmação de Pagamentos) -->
             <div class="card border-0 shadow-sm rounded-4 mt-4">
-                <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4">
-                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-comment-sms text-primary me-2"></i>Gateway de SMS (Confirmação de Pagamentos)</h5>
-                    <p class="text-muted small mb-0">Configure o envio automático de SMS para o cliente após confirmação de pagamento.</p>
+                <div class="card-header bg-transparent border-bottom-0 pt-4 pb-0 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="fa-solid fa-comment-sms text-primary me-2"></i>Gateway de SMS (Confirmação de Pagamentos)</h5>
+                        <p class="text-muted small mb-0">Configure o envio automático de SMS para o cliente após confirmação de pagamento.</p>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold" data-bs-toggle="modal" data-bs-target="#modalTestSms">
+                        <i class="fa-solid fa-paper-plane me-1"></i> Testar SMS
+                    </button>
                 </div>
                 <div class="card-body p-4">
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label text-muted small fw-bold">Provedor de SMS</label>
-                            @php $smsProv = $settingsData['sms_provider'] ?? 'log'; @endphp
-                            <select name="sms_provider" class="form-select">
-                                <option value="log" {{ $smsProv === 'log' ? 'selected' : '' }}>Modo Simulação / Log (Sem envio externo)</option>
+                            @php $smsProv = $settingsData['sms_provider'] ?? 'smsgate'; @endphp
+                            <select name="sms_provider" id="sms_provider_select" class="form-select">
+                                <option value="smsgate" {{ $smsProv === 'smsgate' ? 'selected' : '' }}>SMSGate Android (Grátis via Telemóvel — Recomendado)</option>
+                                <option value="traccar" {{ $smsProv === 'traccar' ? 'selected' : '' }}>Traccar SMS Gateway (Android — Grátis)</option>
                                 <option value="telcosms" {{ $smsProv === 'telcosms' ? 'selected' : '' }}>TelcoSMS (Angola)</option>
                                 <option value="twilio" {{ $smsProv === 'twilio' ? 'selected' : '' }}>Twilio</option>
                                 <option value="custom_http" {{ $smsProv === 'custom_http' ? 'selected' : '' }}>API HTTP Personalizada</option>
+                                <option value="log" {{ $smsProv === 'log' ? 'selected' : '' }}>Modo Simulação / Log (Sem envio externo)</option>
                             </select>
                         </div>
                         <div class="col-md-6">
@@ -76,16 +97,26 @@
                             <input type="text" name="sms_sender" class="form-control" value="{{ $settingsData['sms_sender'] ?? 'ASoftMedia' }}" placeholder="Ex: ASoftMedia ou +1...">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">API Key / Account SID</label>
-                            <input type="text" name="sms_api_key" class="form-control" value="{{ $settingsData['sms_api_key'] ?? '' }}" placeholder="Chave da API ou Twilio SID">
+                            <label class="form-label text-muted small fw-bold" id="label_sms_api_key">Utilizador / API Key / Token</label>
+                            <input type="text" name="sms_api_key" class="form-control" value="{{ $settingsData['sms_api_key'] ?? '' }}" placeholder="Username (SMSGate) ou Token (Traccar/TelcoSMS)">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label text-muted small fw-bold">API Secret / Auth Token (Twilio)</label>
-                            <input type="password" name="sms_api_secret" class="form-control" value="{{ $settingsData['sms_api_secret'] ?? '' }}" placeholder="Apenas se exigido pelo provedor">
+                            <label class="form-label text-muted small fw-bold" id="label_sms_api_secret">Password / Auth Token</label>
+                            <input type="password" name="sms_api_secret" class="form-control" value="{{ $settingsData['sms_api_secret'] ?? '' }}" placeholder="Password (SMSGate) ou Auth Token (Twilio)">
                         </div>
                         <div class="col-12">
-                            <label class="form-label text-muted small fw-bold">Endpoint URL (Opcional / API Personalizada)</label>
-                            <input type="url" name="sms_api_url" class="form-control" value="{{ $settingsData['sms_api_url'] ?? '' }}" placeholder="Ex: https://www.telcosms.co.ao/send_message">
+                            <label class="form-label text-muted small fw-bold">Endpoint URL (Deixe vazio para usar o servidor Cloud gratuito padrão)</label>
+                            <input type="url" name="sms_api_url" class="form-control" value="{{ $settingsData['sms_api_url'] ?? '' }}" placeholder="SMSGate padrão: https://api.sms-gate.app/3rdparty/v1/message | Traccar padrão: https://www.traccar.org/sms/">
+                        </div>
+                        <div class="col-12">
+                            <div class="alert alert-info border-0 rounded-3 small mb-0 py-2">
+                                <i class="fa-solid fa-mobile-screen-button me-1"></i>
+                                <strong>Como usar grátis com telemóvel Android (SIM Unitel/Africell):</strong><br>
+                                1. Instale a app gratuita <b>SMSGate (Android SMS Gateway)</b> ou <b>Traccar SMS Gateway</b> no telemóvel da empresa.<br>
+                                2. No <b>SMSGate</b>: ative <i>Cloud Server</i>, copie o <b>Username</b> para <i>Utilizador / API Key</i> e a <b>Password</b> para <i>Password / Auth Token</i> (deixe o URL em branco).<br>
+                                3. No <b>Traccar SMS Gateway</b>: copie a <b>API Key</b> para <i>Utilizador / API Key</i> (deixe o URL em branco para usar Cloud).<br>
+                                4. Clique em <b>Salvar Alterações</b> e use o botão <b>Testar SMS</b> acima.
+                            </div>
                         </div>
                         <div class="col-12">
                             <label class="form-label text-muted small fw-bold">Modelo da Mensagem de Confirmação</label>
@@ -309,5 +340,37 @@
     </div>
 </div>
 @endforeach
+
+<!-- Modal Testar Envio de SMS -->
+<div class="modal fade" id="modalTestSms" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom-0 pb-0">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-comment-sms text-primary me-2"></i>Testar Envio de SMS</h5>
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="formTestSms" action="{{ route('admin.configuracoes.test_sms') }}" method="POST">
+                    @csrf
+                    <div class="mb-3">
+                        <label class="form-label text-muted small fw-bold">Número de Telefone de Destino</label>
+                        <input type="text" name="test_phone" class="form-control" placeholder="Ex: 923456789 ou +244923456789" required>
+                        <small class="text-muted">Lembre-se de clicar em "Salvar Alterações" antes de testar caso tenha acabado de preencher as credenciais.</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted small fw-bold">Mensagem de Teste (Opcional)</label>
+                        <textarea name="test_message" class="form-control" rows="2" placeholder="ASoftMedia: Teste de envio de SMS configurado com sucesso!"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer border-top-0 pt-0 pe-4 pb-4">
+                <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" form="formTestSms" class="btn btn-primary fw-bold" style="background-color: var(--asoft-primary); border: none;">
+                    <i class="fa-solid fa-paper-plane me-1"></i> Enviar SMS de Teste
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 @endsection
